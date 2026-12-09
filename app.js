@@ -21,6 +21,8 @@ const ICON = {
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5zM4 19.5A1.5 1.5 0 0 0 5.5 21H20"/>',
   cal: '<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
   rep: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6L4 15M4 20v-5h5"/>',
+  play: '<path d="M7 5v14l11-7z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'
 };
@@ -146,12 +148,12 @@ const wrongItems = () => ITEMS.filter(it => !S.hide[it.s] && it.type !== "oral" 
 /* ================= shell ================= */
 const view = $("#view");
 const FIN = SUBJ.find(s => s.final);
-const NAV = [["bugun", "Bugun", "home"]].concat(FIN ? [["yakuniy", "Yakuniy", "target"]] : [], [["fanlar", "Fanlar", "book"], ["kalendar", "Kalendar", "cal"], ["takror", "Takrorlash", "rep"]]);
+const NAV = [["bugun", "Bugun", "home"], ["nazorat", "Nazoratlar", "target"], ["fanlar", "Fanlar", "book"], ["kalendar", "Kalendar", "cal"], ["takror", "Takrorlash", "rep"]];
 function shell(active) {
   const due = dueItems().length;
   const b = k => k === "takror" && due ? '<span class="badge">' + due + "</span>" : "";
   $("#railnav").innerHTML = NAV.map(([k, n, i]) => '<a class="nav" href="#' + k + '"' + (active === k ? ' aria-current="page"' : "") + ">" + ic(i) + n + b(k) + "</a>").join("");
-  $("#tabbar").innerHTML = NAV.filter(([k]) => !(FIN && k === "kalendar")).map(([k, n, i]) => '<a href="#' + k + '"' + (active === k ? ' aria-current="page"' : "") + ">" + ic(i) + n + b(k) + "</a>").join("") + '<a href="#sozlama">' + ic("gear") + "Sozlama</a>";
+  $("#tabbar").innerHTML = NAV.filter(([k]) => k !== "kalendar").map(([k, n, i]) => '<a href="#' + k + '"' + (active === k ? ' aria-current="page"' : "") + ">" + ic(i) + n + b(k) + "</a>").join("") + '<a href="#sozlama">' + ic("gear") + "Sozlama</a>";
   $("#setBtn").innerHTML = ic("gear") + "Sozlamalar";
 }
 function toast(t) { const el = document.createElement("div"); el.className = "toast"; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
@@ -160,6 +162,8 @@ let P = null, E = null, O = null, LAST = null, timerId = null;
 function route() {
   const h = (location.hash || "#bugun").slice(1);
   clearInterval(timerId);
+  if (typeof TTS !== "undefined") TTS.stop();
+  if (h !== "gapirish" && typeof recStop === "function") recStop();
   if (h === "sozlama") { openSettings(); history.replaceState(null, "", "#bugun"); return route(); }
   if (h.startsWith("fan-") && SM[h.slice(4)]) { shell("fanlar"); return vSubject(h.slice(4)); }
   if (h.startsWith("mavzu-")) { const m = h.match(/^mavzu-(\w+)-(\d+)$/); if (m && SM[m[1]] && SM[m[1]].topics[m[2] - 1]) { shell("fanlar"); return vTopic(m[1], +m[2] - 1); } }
@@ -167,9 +171,13 @@ function route() {
   if (h === "imtihon" && E) { shell(""); return vExam(); }
   if (h === "ogzaki" && O) { shell(""); return vOral(); }
   if (h === "natija" && LAST) { shell(""); return vResult(); }
-  const k = ["fanlar", "kalendar", "takror"].concat(FIN ? ["yakuniy"] : []).includes(h) ? h : "bugun";
+  if (h === "tinglash" && LS) { shell(""); return vListenRun(); }
+  if (h === "gapirish" && SP) { shell(""); return vSpeakRun(); }
+  if (h.startsWith("prep-") && PM[h.slice(5)]) { shell("nazorat"); return vPrep(h.slice(5)); }
+  if (h === "yakuniy" && FIN) { shell("nazorat"); return vFinal(); }
+  const k = ["fanlar", "kalendar", "takror", "nazorat"].includes(h) ? h : "bugun";
   shell(k);
-  ({ bugun: vToday, yakuniy: vFinal, fanlar: vSubjects, kalendar: vCalendar, takror: vReview })[k]();
+  ({ bugun: vToday, nazorat: vHub, fanlar: vSubjects, kalendar: vCalendar, takror: vReview })[k]();
 }
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 const go = h => { if (location.hash === "#" + h) route(); else location.hash = h; };
@@ -221,7 +229,7 @@ function vToday() {
     (nx ? '<div class="card hero"><div class="lab">' + esc(nx.s.short) + " · " + esc(nx.c.k) + ' gacha</div><div class="big" style="margin:8px 0 6px">' + daysTo(nx.d) + '<span class="unit">kun</span></div><div class="lab">' + dstr(nx.d) + " · " + esc(nx.c.form) + " · " + nx.c.ball + " ball</div></div>" : '<div class="card hero"><div class="lab">Yaqin nazorat yo\'q</div><div class="big" style="margin:8px 0">—</div></div>') +
     '<div class="card"><div class="muted small">Umumiy tayyorlik</div><div class="big num" style="margin:8px 0 0;color:var(--br)">' + ready + '<span class="unit" style="color:var(--mut)">/100</span></div><div class="meter"><i style="width:' + ready + '%"></i></div></div>' +
     '<div class="card"><div class="muted small">Kunlik maqsad</div><div class="big num" style="margin:8px 0 0">' + Math.min(day.a, 999) + '<span class="unit" style="color:var(--mut)">/' + S.goal + ' savol</span></div><div class="meter"><i style="width:' + Math.min(100, day.a / S.goal * 100) + '%;background:var(--ok)"></i></div></div></div>' +
-    (FIN && daysTo(parseD(FIN.final.date)) >= 0 && daysTo(parseD(FIN.final.date)) <= 21 ? '<a class="task now" href="#yakuniy" style="margin-top:12px;text-decoration:none"><span class="n">' + daysTo(parseD(FIN.final.date)) + '</span><span class="tx"><b>Python yakuniy nazorati — ' + dstr(parseD(FIN.final.date)) + '</b><span class="muted small">' + FIN.final.n + " savol · maqsad " + FIN.final.target + "+ ball. Kunlik reja va simulyatsiyalar →</span></span><span class=\"go\">Ochish →</span></a>" : "") +
+    '<div class="row" style="justify-content:space-between;margin-top:20px"><b>Qolgan nazoratlar</b><a href="#nazorat" class="small" style="color:var(--br);font-weight:700">Hammasi →</a></div><div class="grid g2" style="margin-top:10px">' + sortedPrep().slice(0, 4).map(p => { const r = prepReady(p); return '<a class="task" href="#prep-' + p.id + '" style="text-decoration:none"><span class="n">' + r + '</span><span class="tx"><b>' + esc(p.t) + '</b><span class="muted small">' + esc(p.sub) + (prepDate(p) ? " · " + dstr(prepDate(p)) : "") + " · " + r + "% tayyor" + '</span></span><span class="go">→</span></a>'; }).join("") + "</div>" +
     '<h2 class="h2">Bugun nima qilamiz</h2>' +
     (tasks.length ? tasks.map((t, i) => '<button type="button" class="task ' + (t.done ? "done" : i === firstOpen ? "now" : "") + '" data-task="' + i + '"' + (t.done ? " disabled" : "") + '><span class="n">' + (t.done ? "✓" : i + 1) + '</span><span class="tx"><b>' + esc(t.t) + '</b><span class="muted small">' + esc(t.s) + "</span></span>" + (t.done ? "" : '<span class="go">Boshlash →</span>') + "</button>").join("") : '<div class="empty">Hammasi bajarildi. Xohlasangiz, istalgan fandan aralash mashq qiling.</div>') +
     '<div class="grid g2" style="margin-top:20px"><div class="card"><div class="row" style="justify-content:space-between"><b>Yaqin nazoratlar</b><a href="#kalendar" class="small" style="color:var(--br);font-weight:700">Kalendar →</a></div><div style="margin-top:12px">' + (soon || '<div class="muted">Nazoratlar yo\'q</div>') + "</div></div>" +
@@ -295,6 +303,336 @@ function vFinal() {
     if (e.target.closest("[data-wrong]")) return startPractice(shuffle(wrong), "Xatolar ustida ishlash", "mashq");
     const d = e.target.closest("[data-day]"); if (d) { const pl = plan[+d.dataset.day]; return startPractice(pickFor(sid, pl.tps, 12), "Reja · " + dstr(pl.date), "mashq"); }
     const tp = e.target.closest("[data-tp]"); if (tp) { const t = +tp.dataset.tp; return startPractice(pickFor(sid, [t], 15), F.short + " · " + t + "-mavzu", "mashq"); }
+  };
+}
+
+
+/* ================= NAZORATLAR MARKAZI ================= */
+const rng = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const PREP = [
+  { id: "esp-on1", sid: "esp", k: "ON-1", kind: "listen", t: "Ispan tili — 1-oraliq", sub: "Tinglab tushunish · DELE A1 formati" },
+  { id: "esp-on2", sid: "esp", k: "ON-2", kind: "speak", t: "Ispan tili — 2-oraliq", sub: "Og'zaki nutq · DELE A1 formati" },
+  { id: "menej-on2", sid: "menej", k: "ON-2", kind: "test", t: "Menejment — 2-oraliq", sub: "Test · 1–15-mavzular", topics: rng(1, 15), n: 30, min: 40 },
+  { id: "imu-on2", sid: "imu", k: "ON-2", kind: "test", t: "IMU — 2-oraliq", sub: "Kompyuter testi · 9–15-mavzular", topics: rng(9, 15), n: 30, min: 40 },
+  { id: "imu-jn", sid: "imu", k: "JN-4", kind: "test", t: "IMU — 2-joriy", sub: "Yozma ish · masala yechish", topics: rng(11, 15), n: 12, min: 60, written: true }
+].filter(p => SM[p.sid]);
+const PM = {}; PREP.forEach(p => PM[p.id] = p);
+const DL = () => S.dele || (S.dele = { L: {}, me: {}, sp: {}, rate: 0.9 });
+const prepTopics = p => (S.pt && S.pt[p.id] && S.pt[p.id].length ? S.pt[p.id] : p.topics);
+const prepDate = p => { const o = S.dates[p.sid + ":" + p.k]; return o ? parseD(o) : null; };
+const GRADE = v => v >= 0.86 ? "5 (a'lo)" : v >= 0.71 ? "4 (yaxshi)" : v >= 0.56 ? "3 (qoniqarli)" : "2";
+const colv = v => v >= 0.86 ? "var(--ok)" : v >= 0.7 ? "var(--wa)" : "var(--ba)";
+function prepReady(p) {
+  if (p.kind === "test") return Math.round(avg(prepTopics(p).map(t => topicStat(p.sid, t - 1).ready)));
+  const D = DL();
+  if (p.kind === "listen") { const v = PX.dele ? PX.dele.listen.map(x => (D.L[x.id] || {}).best || 0) : []; const done = v.filter(x => x > 0); return done.length ? Math.round(avg(done) / 25 * 100 * Math.min(1, done.length / 3)) : 0; }
+  const n = PX.dele ? PX.dele.speak.t2.filter(t => (D.sp[t.id] || 0) > 0).length : 0;
+  return Math.round(((D.me && D.me.name ? 1 : 0) * 20) + n / 10 * 80);
+}
+const daysPill = d => { if (!d) return '<span class="pill mu">sana kiritilmagan</span>'; const n = daysTo(d); return '<span class="pill ' + (n < 0 ? "mu" : n <= 2 ? "ba" : n <= 6 ? "wa" : "mu") + '">' + (n < 0 ? "o'tdi" : n === 0 ? "bugun" : n + " kun qoldi") + "</span>"; };
+const dateInp = p => { const d = prepDate(p); return '<label class="small muted row" style="gap:8px">Sana <input type="date" class="txt" style="padding:6px 10px;width:auto" data-date="' + p.id + '" value="' + (d ? iso(d) : "") + '"></label>'; };
+function onDate(e, rerender) { const i = e.target.closest("[data-date]"); if (!i) return; const p = PM[i.dataset.date]; if (i.value) S.dates[p.sid + ":" + p.k] = i.value; else delete S.dates[p.sid + ":" + p.k]; save(); rerender(); }
+const sortedPrep = () => PREP.slice().sort((a, b) => { const x = prepDate(a), y = prepDate(b); const fx = x && daysTo(x) >= 0 ? +x : 9e15, fy = y && daysTo(y) >= 0 ? +y : 9e15; return fx - fy; });
+
+function vHub() {
+  const cards = sortedPrep().map(p => { const d = prepDate(p), r = prepReady(p);
+    return '<div class="card"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="small muted">' + esc(p.sub) + "</span>" + daysPill(d) + '</div><h3 style="margin:8px 0 12px;font-size:20px">' + esc(p.t) + '</h3><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap">' + dateInp(p) + '<span class="small"><b class="num">' + r + '%</b> <span class="muted">tayyor</span></span></div><div class="meter"><i style="width:' + r + '%"></i></div><a class="btn" style="margin-top:14px;width:100%;justify-content:center" href="#prep-' + p.id + '">Tayyorlanish →</a></div>'; }).join("");
+  view.innerHTML = '<div class="top"><div><div class="eyebrow">Qolgan nazoratlar</div><h1 class="h1">Nazoratlar markazi</h1><p class="lead">Har bir nazorat uchun alohida tayyorgarlik: reja, simulyatsiya, kuchsiz joylar. Sanani kiritsangiz, kunlik reja shu sanaga moslashadi.</p></div></div>' +
+    '<div class="grid g2">' + cards + "</div>" +
+    (FIN ? '<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div><b>Yakunlangan</b><div class="small muted">Python yakuniy nazorati — simulyatsiyalar va natijalar arxivi</div></div><a class="btn gh sm" href="#yakuniy">Ochish</a></div></div>' : "");
+  view.onchange = e => onDate(e, vHub);
+  view.onclick = null;
+}
+function prepHead(p, extra) {
+  const d = prepDate(p);
+  return '<div class="top"><div><div class="eyebrow"><a href="#nazorat" style="color:inherit">Nazoratlar</a> · ' + esc(p.sub) + '</div><h1 class="h1">' + esc(p.t) + "</h1>" + (extra || "") + '</div></div><div class="row" style="gap:12px;flex-wrap:wrap;margin:-4px 0 16px">' + dateInp(p) + daysPill(d) + "</div>";
+}
+function vPrep(id) {
+  const p = PM[id]; if (!p) return vHub();
+  if (p.kind === "listen") return vListen(p);
+  if (p.kind === "speak") return vSpeak(p);
+  return vPrepTest(p);
+}
+
+/* ---------- test turidagi nazorat ---------- */
+function prepPlan(p, tps) {
+  const d = prepDate(p); const k = d ? daysTo(d) : 7; if (k <= 0) return [];
+  const days = [], learn = Math.max(1, k - 1), N = tps.length;
+  for (let i = 0; i < k; i++) {
+    const date = new Date(+today() + i * DAY);
+    if (k > 1 && i === k - 1) { days.push({ date, last: true, tps: [], mock: true }); continue; }
+    const a = Math.floor(i * N / learn), b = Math.floor((i + 1) * N / learn);
+    days.push({ date, tps: k === 1 ? [] : tps.slice(a, Math.max(b, a + 1)), mock: k === 1 || i % 2 === 1 });
+  }
+  return days;
+}
+function vPrepTest(p) {
+  const sid = p.sid, s = SM[sid], tps = prepTopics(p), target = 0.86;
+  const sts = {}; tps.forEach(t => sts[t] = topicStat(sid, t - 1));
+  const L = tps.map(t => sts[t]);
+  const pT = L.map(x => x.tried >= 3 ? x.acc : null), known = pT.filter(x => x !== null);
+  const pEst = known.length ? avg(pT.map(x => x === null ? Math.min(0.5, avg(known)) : x)) : null;
+  const need = Math.ceil(target * p.n);
+  const prob = pEst === null ? null : Math.round(binomTail(p.n, need, Math.min(0.999, pEst)) * 100);
+  const mocks = S.ex.filter(e => e.tag === p.id), lastM = mocks[mocks.length - 1];
+  const wrong = wrongItems().filter(it => it.s === sid && tps.includes(it.ti + 1));
+  const weak = tps.slice().sort((a, b) => (sts[a].tried ? sts[a].acc : -1) - (sts[b].tried ? sts[b].acc : -1) || sts[a].cov - sts[b].cov).slice(0, 3);
+  const plan = prepPlan(p, tps);
+  const per = p.written ? 6 : 12;
+  const pickP = (t, n) => { const its = pickFor(sid, t, n * 3); return (p.written ? its.sort((a, b) => (a.type === "num" ? 0 : 1) - (b.type === "num" ? 0 : 1)) : its).slice(0, n * t.length); };
+  const chips = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + s.topics.map((t, i) => i + 1).map(t => '<button type="button" class="chip" data-tt="' + t + '" aria-pressed="' + tps.includes(t) + '" title="' + esc(s.topics[t - 1].t) + '">' + t + "</button>").join("") + "</div>";
+  const head = prepHead(p, '<p class="lead">' + (p.written ? "Yozma ish: masalalarni qog'ozda to'liq yechib, javobni kiriting — mashqda hisob masalalari oldinga chiqadi." : p.n + " savollik simulyatsiya, " + p.min + " daqiqa.") + " A'lo (5) uchun kamida " + Math.round(target * 100) + "% to'g'ri javob kerak.</p>");
+  const stats = '<div class="grid g3 stats">' +
+    '<div class="card hero"><div class="lab">Tayyorlik</div><div class="big" style="margin:8px 0 6px">' + prepReady(p) + '<span class="unit">%</span></div><div class="lab">' + tps.length + " ta mavzu · " + L.reduce((a, x) => a + x.tried, 0) + "/" + L.reduce((a, x) => a + x.total, 0) + " savol ishlangan</div></div>" +
+    '<div class="card"><div class="muted small">Prognoz natija</div><div class="big num" style="margin:8px 0 0;color:var(--br)">' + (pEst === null ? "—" : Math.round(pEst * 100) + '<span class="unit" style="color:var(--mut)">%</span>') + '</div><div class="meter"><i style="width:' + (pEst === null ? 0 : pEst * 100) + "%;background:" + (pEst === null ? "var(--br)" : colv(pEst)) + '"></i></div><div class="tiny muted" style="margin-top:8px">' + (pEst === null ? "Prognoz uchun har mavzudan kamida 3 tadan savol ishlang." : "Taxminiy baho: <b>" + GRADE(pEst) + "</b>") + "</div></div>" +
+    '<div class="card"><div class="muted small">A\'lo olish ehtimoli</div><div class="big num" style="margin:8px 0 0">' + (prob === null ? "—" : prob + '<span class="unit" style="color:var(--mut)">%</span>') + '</div><div class="tiny muted" style="margin-top:8px">' + (lastM ? "Oxirgi simulyatsiya: <b>" + lastM.pct + "%</b> (" + lastM.sc + "/" + lastM.n + ")" : "Hali simulyatsiya topshirilmagan.") + "</div></div></div>";
+  const acts = '<div class="grid g2" style="margin-top:12px">' +
+    '<button type="button" class="task now" data-full><span class="n">' + p.n + '</span><span class="tx"><b>Nazorat simulyatsiyasi</b><span class="muted small">' + p.n + " savol · " + p.min + ' daqiqa · tanlangan mavzulardan</span></span><span class="go">Boshlash →</span></button>' +
+    '<button type="button" class="task" data-quick><span class="n">15</span><span class="tx"><b>Tezkor aralash mashq</b><span class="muted small">Izohlar bilan, darhol natija</span></span><span class="go">Boshlash →</span></button>' +
+    '<button type="button" class="task" data-weak><span class="n">!</span><span class="tx"><b>Kuchsiz mavzular</b><span class="muted small">' + weak.map(t => t + ". " + esc(s.topics[t - 1].t)).join(" · ") + '</span></span><span class="go">Mashq →</span></button>' +
+    '<button type="button" class="task" data-wrong' + (wrong.length ? "" : " disabled") + '><span class="n">' + wrong.length + '</span><span class="tx"><b>Xatolarim</b><span class="muted small">' + (wrong.length ? "Shu nazorat mavzularidagi xatolar" : "Hozircha xato yo'q") + "</span></span>" + (wrong.length ? '<span class="go">Qayta ishlash →</span>' : "") + "</button></div>";
+  const dayDone = d => d.tps.length && d.tps.every(t => sts[t].tried >= Math.min(per, sts[t].total) && sts[t].acc >= 0.85);
+  const planH = plan.length ? '<h2 class="h2">' + plan.length + " kunlik reja" + (prepDate(p) ? "" : ' <span class="small muted" style="font-weight:500">(sana kiritilmagani uchun 7 kunga)</span>') + '</h2><div class="list">' + plan.map((d, j) => { const isT = j === 0, done = dayDone(d);
+    const what = d.last ? "Kuchsiz mavzular, xatolar va yakuniy simulyatsiya" : d.tps.length ? d.tps.map(t => t + ". " + s.topics[t - 1].t).join(" · ") : "Simulyatsiya va xatolar ustida ishlash";
+    const prog = d.tps.length ? Math.round(avg(d.tps.map(t => Math.min(1, sts[t].tried / Math.max(1, Math.min(per, sts[t].total))))) * 100) : null;
+    return '<div class="li"' + (isT ? ' style="border-color:var(--br)"' : "") + '><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><div style="min-width:0;flex:1"><div class="small muted">' + (isT ? '<b style="color:var(--br)">Bugun</b> · ' : "") + WD[d.date.getDay()] + ", " + dstr(d.date) + (done ? ' · <span style="color:var(--okt)">✓ bajarildi</span>' : "") + '</div><div style="font-weight:600;margin:4px 0">' + esc(what) + "</div>" + (prog !== null ? '<div class="meter" style="max-width:320px"><i style="width:' + prog + '%"></i></div>' : "") + '</div><div class="row" style="gap:6px">' + (d.tps.length ? '<button type="button" class="btn sm' + (isT ? "" : " gh") + '" data-day="' + j + '">Mashq · ' + d.tps.length * per + "</button>" : "") + (d.last ? '<button type="button" class="btn sm gh" data-weak>Kuchsizlar</button>' : "") + (d.mock ? '<button type="button" class="btn sm' + (d.tps.length ? " gh" : "") + '" data-full>Simulyatsiya</button>' : "") + "</div></div></div>"; }).join("") + "</div>" : "";
+  const rows = tps.map(t => { const st = sts[t], a = st.tried ? Math.round(st.acc * 100) : null;
+    return '<div class="li"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div style="min-width:0;flex:1"><div style="font-weight:600">' + t + ". " + esc(s.topics[t - 1].t) + '</div><div class="small muted">' + st.tried + "/" + st.total + " ishlangan" + (a !== null ? ' · aniqlik <b style="color:' + colv(st.acc) + '">' + a + "%</b>" : "") + '</div><div class="meter" style="max-width:320px"><i style="width:' + Math.round(st.cov * 100) + "%;background:" + (a === null ? "var(--br)" : colv(st.acc)) + '"></i></div></div><div class="row" style="gap:6px"><a class="btn sm gh" href="#mavzu-' + sid + "-" + t + '">Nazariya</a><button type="button" class="btn sm" data-tp="' + t + '">Mashq</button></div></div></div>'; }).join("");
+  const hist = mocks.length ? '<div class="card" style="margin-top:12px"><b>Simulyatsiyalar tarixi</b><div class="spark" style="margin-top:14px;height:70px">' + mocks.slice(-12).map(m => '<i title="' + m.pct + '%" style="height:' + Math.max(6, m.pct) + "%;background:" + colv(m.pct / 100) + '"></i>').join("") + '</div><div class="tiny muted" style="margin-top:8px">Yashil — 86%+ (a\'lo). Ketma-ket 3 ta yashil — tayyorlik belgisi.</div></div>' : "";
+  view.innerHTML = head + stats + acts + planH + '<h2 class="h2">Mavzular</h2><div class="small muted">Nazoratga kiradigan mavzularni belgilang (o\'qituvchi boshqacha aytgan bo\'lsa):</div>' + chips + '<div class="list" style="margin-top:12px">' + rows + "</div>" + hist;
+  const exam = () => startExam(sid, p.k, { topics: tps, n: p.n, min: p.min, tag: p.id, back: "prep-" + p.id, title: p.t + " · simulyatsiya" });
+  view.onchange = e => onDate(e, () => vPrepTest(p));
+  view.onclick = e => {
+    const tt = e.target.closest("[data-tt]"); if (tt) { const t = +tt.dataset.tt; S.pt = S.pt || {}; let cur = prepTopics(p).slice(); cur = cur.includes(t) ? cur.filter(x => x !== t) : cur.concat(t).sort((a, b) => a - b); if (!cur.length) return toast("Kamida bitta mavzu qolishi kerak"); S.pt[p.id] = cur; save(); return vPrepTest(p); }
+    if (e.target.closest("[data-full]")) return exam();
+    if (e.target.closest("[data-quick]")) return startPractice(shuffle(pickFor(sid, tps, 3)).slice(0, 15), p.t + " · tezkor mashq", "mashq");
+    if (e.target.closest("[data-weak]")) return startPractice(pickP(weak, 8), "Kuchsiz mavzular", "mashq");
+    if (e.target.closest("[data-wrong]")) return startPractice(shuffle(wrong), "Xatolar ustida ishlash", "mashq");
+    const d = e.target.closest("[data-day]"); if (d) { const pl = plan[+d.dataset.day]; return startPractice(pickP(pl.tps, per), "Reja · " + dstr(pl.date), "mashq"); }
+    const tp = e.target.closest("[data-tp]"); if (tp) { const t = +tp.dataset.tp; return startPractice(pickP([t], 15), s.short + " · " + t + "-mavzu", "mashq"); }
+  };
+}
+
+/* ---------- ovoz (TTS) ---------- */
+const TTS = {
+  ok: typeof window !== "undefined" && "speechSynthesis" in window, vs: [],
+  load() { if (!this.ok) return; const f = () => { this.vs = speechSynthesis.getVoices().filter(v => /^es/i.test(v.lang)); }; f(); speechSynthesis.onvoiceschanged = f; },
+  voices() { const sc = v => (/es[-_]ES/i.test(v.lang) ? 0 : 1) + (v.localService ? 0 : 0.2); return this.vs.slice().sort((a, b) => sc(a) - sc(b)); },
+  play(lines, done) {
+    if (!this.ok) { toast("Bu brauzer ovoz chiqarishni qo'llamaydi"); return done && done(); }
+    speechSynthesis.cancel(); const vs = this.voices(), spk = []; let i = 0; const id = this.id = (this.id || 0) + 1;
+    const nxt = () => {
+      if (id !== this.id) return; if (i >= lines.length) { this.busy = false; return done && done(); }
+      const [who, txt] = lines[i++]; let si = spk.indexOf(who); if (si < 0) { spk.push(who); si = spk.length - 1; }
+      const u = new SpeechSynthesisUtterance(txt); u.lang = "es-ES"; const v = vs.length ? vs[si % vs.length] : null; if (v) u.voice = v;
+      u.rate = DL().rate || 0.9; u.pitch = vs.length > 1 && si < vs.length ? 1 : (si % 2 ? 0.78 : 1.12);
+      u.onend = () => setTimeout(nxt, 500); u.onerror = () => setTimeout(nxt, 150); speechSynthesis.speak(u);
+    };
+    this.busy = true; nxt();
+  },
+  stop() { this.id = (this.id || 0) + 1; this.busy = false; if (this.ok) speechSynthesis.cancel(); }
+};
+TTS.load();
+const voiceNote = () => !TTS.ok ? '<div class="fb ba"><b>Brauzer ovozni qo\'llamaydi</b>Chrome yoki Safari\'ning yangi versiyasida oching.</div>' : TTS.vs.length ? "" : '<div class="fb wa"><b>Ispan ovozi topilmadi</b>Ovoz baribir urinib ko\'riladi. Sifatli ovoz uchun: telefon sozlamalari → "Matnni nutqqa aylantirish" (Text-to-speech) → ispan tilini yuklab oling. Kompyuterda Chrome brauzeri tavsiya etiladi.</div>';
+const rateChips = () => '<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="small muted">Tezlik:</span>' + [[0.75, "Sekin"], [0.9, "O'rtacha"], [1, "Imtihon"]].map(([r, n]) => '<button type="button" class="chip" data-rate="' + r + '" aria-pressed="' + ((DL().rate || 0.9) === r) + '">' + n + "</button>").join("") + "</div>";
+
+/* ---------- DELE A1: tinglash ---------- */
+let LS = null;
+const LTASK = [
+  { n: "Tarea 1", es: "Va a escuchar cinco diálogos breves. Oirá cada diálogo dos veces. Seleccione la opción correcta (A, B o C).", uz: "5 ta qisqa dialog. Har birida savolga mos variantni tanlang." },
+  { n: "Tarea 2", es: "Va a escuchar cinco mensajes o avisos. Oirá cada mensaje dos veces. Relacione cada mensaje con una opción (A–H). Hay tres opciones que no debe seleccionar.", uz: "5 ta e'lon yoki xabar. Har birini 8 ta variantdan biriga moslang — 3 tasi ortiqcha." },
+  { n: "Tarea 3", es: "Va a escuchar a una persona que habla de su vida. Oirá el texto dos veces. Relacione el principio de cada frase con su final (a–k). Hay tres finales que no debe seleccionar.", uz: "Bir kishining monologi. Gap boshlanishini to'g'ri davomi bilan ulang — 3 ta davom ortiqcha." },
+  { n: "Tarea 4", es: "Va a escuchar una conversación. Oirá la conversación dos veces. Complete las frases con la palabra correcta (A–J). Hay tres palabras que no debe seleccionar.", uz: "Dialog. Gaplardagi bo'sh joyni to'g'ri so'z bilan to'ldiring — 3 ta so'z ortiqcha." }
+];
+function startListen(p, vid, mode, only) {
+  const v = PX.dele.listen.find(x => x.id === vid); if (!v) return;
+  const tasks = only ? [only] : [1, 2, 3, 4];
+  LS = { p, v, mode, tasks, ti: 0, plays: {}, checked: {}, a: { 1: [], 2: [], 3: [], 4: [] },
+    o1: v.t1.map(() => shuffle([0, 1, 2])),
+    o2: shuffle(v.t2.m.map(m => m[1]).concat(v.t2.x)),
+    o3: shuffle(v.t3.s.map(x => x[1]).concat(v.t3.x)),
+    o4: shuffle(v.t4.g.map(g => g[1]).concat(v.t4.x)),
+    end: mode === "exam" ? Date.now() + 25 * 60000 : 0, done: false };
+  go("tinglash");
+}
+const lAudio = (k, lines) => { const max = LS.mode === "exam" ? 2 : 99, used = LS.plays[k] || 0;
+  return '<button type="button" class="btn sm' + (used ? " gh" : "") + '" data-play="' + k + '"' + (used >= max ? " disabled" : "") + ">" + ic("play") + (used >= max ? "Tinglandi" : "Tinglash") + "</button>" + (LS.mode === "exam" ? ' <span class="tiny muted">' + Math.max(0, max - used) + "/2 qoldi</span>" : ""); };
+const lLines = k => { const v = LS.v, [t, i] = k.split(":").map(Number);
+  if (t === 1) return v.t1[i][0]; if (t === 2) return [["X", v.t2.m[i][0]]]; if (t === 3) return [[v.t3.who, v.t3.s.map(x => x[0] + " " + x[1]).join(" ")]]; return v.t4.d; };
+function lScore(t) { const v = LS.v, a = LS.a[t];
+  if (t === 1) return v.t1.map((x, i) => a[i] === 0); if (t === 2) return v.t2.m.map((m, i) => LS.o2[a[i]] === m[1]);
+  if (t === 3) return v.t3.s.map((s, i) => LS.o3[a[i]] === s[1]); return v.t4.g.map((g, i) => LS.o4[a[i]] === g[1]); }
+const sel = (t, i, opts, letters, cur, dis) => '<select class="txt" style="width:auto;min-width:86px;padding:8px 10px" data-sel="' + t + ":" + i + '"' + (dis ? " disabled" : "") + '><option value="">—</option>' + opts.map((o, j) => '<option value="' + j + '"' + (cur === j ? " selected" : "") + ">" + letters[j] + "</option>").join("") + "</select>";
+const LET2 = "ABCDEFGH", LET3 = "abcdefghijk", LET4 = "ABCDEFGHIJ";
+function vListenRun() {
+  const v = LS.v, t = LS.tasks[LS.ti], T = LTASK[t - 1], chk = LS.checked[t] || LS.done, res = chk ? lScore(t) : null, a = LS.a[t];
+  const mark = (i) => chk ? (res[i] ? '<span class="pill ok">✓</span>' : '<span class="pill ba">✗</span>') : "";
+  let body = "";
+  if (t === 1) body = v.t1.map((x, i) => '<div class="li"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>' + (i + 1) + ". " + esc(x[1]) + "</b><span>" + lAudio("1:" + i) + " " + mark(i) + '</span></div><div class="opts" style="margin-top:10px">' + LS.o1[i].map((oi, k) => { let c = a[i] === oi ? "sel" : ""; if (chk) c = oi === 0 ? "ok" : a[i] === oi ? "ba" : ""; return '<button type="button" class="opt ' + c + '" data-o1="' + i + ":" + oi + '"' + (chk ? " disabled" : "") + '><span class="k">' + "ABC"[k] + "</span><span>" + esc(x[2][oi]) + "</span></button>"; }).join("") + "</div>" + (chk ? '<details style="margin-top:8px"><summary class="small" style="cursor:pointer;color:var(--br)">Matn va izoh</summary><div class="small" style="margin-top:6px">' + x[0].map(d => "<b>" + esc(d[0]) + ":</b> " + esc(d[1])).join("<br>") + (x[3] ? '<div class="muted" style="margin-top:4px">' + esc(x[3]) + "</div>" : "") + "</div></details>" : "") + "</div>").join("");
+  if (t === 2) body = '<div class="card" style="padding:14px 16px"><div class="small muted" style="margin-bottom:6px">Variantlar</div>' + LS.o2.map((o, j) => '<div class="small"><b>' + LET2[j] + ".</b> " + esc(o) + "</div>").join("") + "</div>" + v.t2.m.map((m, i) => '<div class="li"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Mensaje ' + (i + 1) + '</b><span class="row" style="gap:8px">' + lAudio("2:" + i) + sel(2, i, LS.o2, LET2, a[i], chk) + mark(i) + "</span></div>" + (chk ? '<div class="small" style="margin-top:8px">«' + esc(m[0]) + "»<br><span class=\"muted\">To'g'ri javob: <b>" + LET2[LS.o2.indexOf(m[1])] + ". " + esc(m[1]) + "</b></span></div>" : "") + "</div>").join("");
+  if (t === 3) body = '<div class="li"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>' + esc(v.t3.intro) + "</b>" + lAudio("3:0") + '</div></div><div class="card" style="padding:14px 16px;margin-top:10px"><div class="small muted" style="margin-bottom:6px">Davomlar</div>' + LS.o3.map((o, j) => '<div class="small"><b>' + LET3[j] + ")</b> " + esc(o) + "</div>").join("") + "</div>" + v.t3.s.map((x, i) => '<div class="li row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>' + (i + 1) + ".</b> " + esc(x[0]) + " …</span><span class=\"row\" style=\"gap:8px\">" + sel(3, i, LS.o3, LET3, a[i], chk) + mark(i) + "</span>" + (chk && !res[i] ? '<div class="small muted" style="width:100%">To\'g\'ri: ' + LET3[LS.o3.indexOf(x[1])] + ") " + esc(x[1]) + "</div>" : "") + "</div>").join("") + (chk ? '<details class="small" style="margin-top:10px"><summary style="cursor:pointer;color:var(--br)">To\'liq matn</summary><p>' + esc(v.t3.s.map(x => x[0] + " " + x[1]).join(" ")) + "</p></details>" : "");
+  if (t === 4) body = '<div class="li"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>' + esc(v.t4.intro) + "</b>" + lAudio("4:0") + '</div></div><div class="card" style="padding:14px 16px;margin-top:10px"><div class="small muted" style="margin-bottom:6px">So\'zlar</div><div class="row" style="gap:6px 16px;flex-wrap:wrap">' + LS.o4.map((o, j) => '<span class="small"><b>' + LET4[j] + ".</b> " + esc(o) + "</span>").join("") + "</div></div>" + v.t4.g.map((g, i) => '<div class="li row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b>' + (i + 1) + ".</b> " + esc(g[0]).replace("___", "<b style=\"color:var(--br)\">____</b>") + '</span><span class="row" style="gap:8px">' + sel(4, i, LS.o4, LET4, a[i], chk) + mark(i) + "</span>" + (chk && !res[i] ? '<div class="small muted" style="width:100%">To\'g\'ri: ' + esc(g[1]) + "</div>" : "") + "</div>").join("") + (chk ? '<details class="small" style="margin-top:10px"><summary style="cursor:pointer;color:var(--br)">Dialog matni</summary><p>' + v.t4.d.map(d => "<b>" + esc(d[0]) + ":</b> " + esc(d[1])).join("<br>") + "</p></details>" : "");
+  const last = LS.ti === LS.tasks.length - 1, sc = chk ? res.filter(Boolean).length + "/" + res.length : "";
+  view.innerHTML = '<div class="qhead"><button type="button" class="btn gh sm" data-lquit>✕</button><span class="small muted">' + esc(v.title) + " · " + (LS.mode === "exam" ? "imtihon rejimi" : "mashq") + '</span><div class="prog"><i style="width:' + ((LS.ti + (chk ? 1 : 0)) / LS.tasks.length * 100) + '%"></i></div>' + (LS.mode === "exam" && !LS.done ? '<span class="timer" id="ltm">25:00</span>' : "") + "</div>" +
+    voiceNote() + '<article class="qcard"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="pill">' + T.n + "</span>" + (LS.mode !== "exam" ? rateChips() : "") + '</div><p style="margin:12px 0 2px;font-weight:600">' + esc(T.es) + '</p><p class="small muted" style="margin:0 0 12px">' + esc(T.uz) + "</p>" + body +
+    (chk ? '<div class="fb ' + (res.filter(Boolean).length / res.length >= 0.8 ? "ok" : res.filter(Boolean).length / res.length >= 0.6 ? "wa" : "ba") + '" style="margin-top:12px"><b>' + T.n + ": " + sc + "</b>Matnni ochib, xato qilgan joyingizni yana bir bor tinglang.</div>" : "") +
+    '<div class="acts">' + (LS.ti > 0 ? '<button type="button" class="btn gh" data-lprev>← Oldingi</button>' : "<span></span>") +
+    (LS.mode === "exam" && !LS.done ? (last ? '<button type="button" class="btn" data-lfin>Yakunlash</button>' : '<button type="button" class="btn" data-lnext>Keyingi tarea →</button>') :
+      !chk ? '<button type="button" class="btn" data-lchk>Tekshirish</button>' : last ? '<button type="button" class="btn" data-lres>Natija</button>' : '<button type="button" class="btn" data-lnext>Keyingi tarea →</button>') + "</div></article>";
+  if (LS.mode === "exam" && !LS.done) { const tk = () => { const left = Math.max(0, Math.round((LS.end - Date.now()) / 1000)), el = $("#ltm"); if (el) el.textContent = clock(left); if (left <= 0) lFinish(); }; tk(); clearInterval(timerId); timerId = setInterval(tk, 1000); }
+  view.onchange = e => { const s = e.target.closest("[data-sel]"); if (s) { const [tt, i] = s.dataset.sel.split(":").map(Number); LS.a[tt][i] = s.value === "" ? undefined : +s.value; } };
+  view.onclick = e => {
+    const r = e.target.closest("[data-rate]"); if (r) { DL().rate = +r.dataset.rate; save(); return vListenRun(); }
+    const pl = e.target.closest("[data-play]"); if (pl) { const k = pl.dataset.play; LS.plays[k] = (LS.plays[k] || 0) + 1; pl.disabled = true; pl.innerHTML = ic("play") + "Eshitilmoqda…"; TTS.play(lLines(k), () => { if (location.hash === "#tinglash") vListenRun(); }); return; }
+    const o = e.target.closest("[data-o1]"); if (o) { const [i, oi] = o.dataset.o1.split(":").map(Number); LS.a[1][i] = oi; return vListenRun(); }
+    if (e.target.closest("[data-lchk]")) { LS.checked[t] = true; TTS.stop(); return vListenRun(); }
+    if (e.target.closest("[data-lnext]")) { LS.ti++; TTS.stop(); vListenRun(); return window.scrollTo(0, 0); }
+    if (e.target.closest("[data-lprev]")) { LS.ti--; TTS.stop(); vListenRun(); return window.scrollTo(0, 0); }
+    if (e.target.closest("[data-lfin]")) { if (!LS.confirm) { LS.confirm = true; return toast("Yakunlash uchun yana bir marta bosing"); } return lFinish(); }
+    if (e.target.closest("[data-lres]")) return lFinish();
+    if (e.target.closest("[data-lquit]")) { TTS.stop(); clearInterval(timerId); LS = null; return go("prep-esp-on1"); }
+  };
+}
+function lFinish() {
+  TTS.stop(); clearInterval(timerId); LS.done = true;
+  const per = LS.tasks.map(t => { const r = lScore(t); return { t, ok: r.filter(Boolean).length, n: r.length }; });
+  const sc = per.reduce((a, x) => a + x.ok, 0), n = per.reduce((a, x) => a + x.n, 0);
+  if (LS.tasks.length === 4) { const D = DL(), rec = D.L[LS.v.id] || (D.L[LS.v.id] = { best: 0, n: 0 }); rec.best = Math.max(rec.best, sc); rec.last = sc; rec.n++; rec.at = Date.now(); save(); }
+  const pct = sc / n;
+  view.innerHTML = '<div class="top"><div><div class="eyebrow">' + esc(LS.v.title) + '</div><h1 class="h1">Natija: ' + sc + " / " + n + '</h1><p class="lead">' + (LS.tasks.length === 4 ? "DELE A1'da tinglash 25 ball. Universitet oralig'i uchun maqsad — kamida 20/25 (80%)." : "Tarea bo'yicha mashq natijasi.") + "</p></div></div>" +
+    '<div class="card"><div class="big num" style="color:' + colv(pct) + '">' + Math.round(pct * 100) + '<span class="unit" style="color:var(--mut)">%</span></div><div class="meter"><i style="width:' + pct * 100 + "%;background:" + colv(pct) + '"></i></div><div class="list" style="margin-top:14px">' + per.map(x => '<div class="li row" style="justify-content:space-between"><b>' + LTASK[x.t - 1].n + '</b><span class="num">' + x.ok + " / " + x.n + "</span></div>").join("") + "</div></div>" +
+    '<div class="row" style="gap:8px;margin-top:16px;flex-wrap:wrap"><button type="button" class="btn" data-lrev>Javoblar va matnlarni ko\'rish</button><a class="btn gh" href="#prep-esp-on1">Tinglash bo\'limiga qaytish</a></div>';
+  view.onclick = e => { if (e.target.closest("[data-lrev]")) { LS.mode = "prac"; LS.ti = 0; LS.tasks.forEach(t => LS.checked[t] = true); location.hash = "tinglash"; vListenRun(); } };
+}
+function vListen(p) {
+  const D = DL(), V = PX.dele ? PX.dele.listen : [];
+  const rows = V.map(v => { const r = D.L[v.id]; return '<div class="li"><div class="row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><div style="min-width:0;flex:1"><b>' + esc(v.title) + '</b><div class="small muted">' + (r ? "Eng yaxshi: <b style=\"color:" + colv(r.best / 25) + "\">" + r.best + "/25</b> · " + r.n + " marta" : "Hali ishlanmagan") + '</div></div><div class="row" style="gap:6px"><button type="button" class="btn sm gh" data-lv="' + v.id + '" data-m="prac">Mashq</button><button type="button" class="btn sm" data-lv="' + v.id + '" data-m="exam">Imtihon rejimi</button></div></div></div>'; }).join("");
+  view.innerHTML = prepHead(p, '<p class="lead">Rasmiy DELE A1 tuzilishi: 4 ta tarea, 25 ta savol, ~25 daqiqa, har bir audio 2 marta eshitiladi. Audio qurilmangizning ispan ovozida o\'qiladi.</p>') + voiceNote() +
+    '<div class="grid g3 stats"><div class="card hero"><div class="lab">Tayyorlik</div><div class="big" style="margin:8px 0 6px">' + prepReady(p) + '<span class="unit">%</span></div><div class="lab">' + V.filter(v => D.L[v.id]).length + "/" + V.length + ' variant ishlangan</div></div><div class="card"><div class="muted small">Ovoz tezligi</div><div style="margin-top:12px">' + rateChips() + '</div><div class="tiny muted" style="margin-top:10px">Avval "Sekin"da tushunib oling, keyin "Imtihon" tezligida mashq qiling.</div></div><div class="card"><div class="muted small">Ovozni sinash</div><button type="button" class="btn sm gh" style="margin-top:12px" data-test>' + ic("play") + 'Hola, ¿qué tal?</button><div class="tiny muted" style="margin-top:10px">Ovoz eshitilmasa, telefon ovozini va "jim" rejimini tekshiring.</div></div></div>' +
+    '<h2 class="h2">Tarea bo\'yicha mashq</h2><div class="grid g2">' + LTASK.map((T, i) => '<button type="button" class="task" data-only="' + (i + 1) + '"><span class="n">' + (i + 1) + '</span><span class="tx"><b>' + T.n + '</b><span class="muted small">' + esc(T.uz) + '</span></span><span class="go">→</span></button>').join("") + "</div>" +
+    '<h2 class="h2">To\'liq variantlar</h2><div class="list">' + rows + "</div>" +
+    '<div class="card" style="margin-top:16px"><b>Tinglashda ball olish sirlari</b><ul class="small" style="margin:8px 0 0;padding-left:18px;line-height:1.7"><li>Audio boshlanishidan oldin savol va variantlarni o\'qib chiqing — nimani eshitishingiz kerakligini bilib oling.</li><li>Birinchi eshitishda javobni belgilang, ikkinchisida tekshiring.</li><li>Raqamlar, vaqt, kunlar va narxlarga e\'tibor bering: <i>doce/dos, quince/cincuenta, martes/miércoles</i>.</li><li>DELE\'da "tuzoq" bor: dialogda ikki variant ham tilga olinadi (\"No, hoy no puedo… ¿mañana?\"). Oxirgi qarorni tinglang.</li><li>Javobsiz savol qoldirmang — noto\'g\'ri javob uchun ball ayirilmaydi.</li></ul></div>';
+  view.onchange = e => onDate(e, () => vListen(p));
+  view.onclick = e => {
+    const r = e.target.closest("[data-rate]"); if (r) { DL().rate = +r.dataset.rate; save(); return vListen(p); }
+    if (e.target.closest("[data-test]")) return TTS.play([["A", "Hola, ¿qué tal? Me llamo Lucía y soy de Madrid."]]);
+    const b = e.target.closest("[data-lv]"); if (b) return startListen(p, b.dataset.lv, b.dataset.m);
+    const o = e.target.closest("[data-only]"); if (o) { const left = V.filter(v => !(D.L[v.id] && D.L[v.id].n)); const pickV = (left.length ? left : V)[Math.floor(Math.random() * (left.length || V.length))]; return startListen(p, pickV.id, "prac", +o.dataset.only); }
+  };
+}
+
+/* ---------- DELE A1: gapirish ---------- */
+const NUM_ES = (() => { const u = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno", "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho", "veintinueve"], d = { 3: "treinta", 4: "cuarenta", 5: "cincuenta", 6: "sesenta", 7: "setenta", 8: "ochenta", 9: "noventa" };
+  return n => n < 30 ? u[n] : d[Math.floor(n / 10)] + (n % 10 ? " y " + u[n % 10] : ""); })();
+const joinY = a => a.length < 2 ? (a[0] || "") : a.slice(0, -1).join(", ") + (/^(i|hi)/i.test(a[a.length - 1]) ? " e " : " y ") + a[a.length - 1];
+const LANGS = [["o'zbek", "uzbeko"], ["rus", "ruso"], ["ingliz", "inglés"], ["ispan", "español"], ["turk", "turco"], ["nemis", "alemán"], ["fransuz", "francés"], ["koreys", "coreano"], ["arab", "árabe"], ["xitoy", "chino"]];
+const HOBBY = [["kitob o'qish", "leer"], ["sport", "hacer deporte"], ["futbol", "jugar al fútbol"], ["musiqa tinglash", "escuchar música"], ["sayohat", "viajar"], ["ovqat pishirish", "cocinar"], ["kino ko'rish", "ver películas"], ["rasm chizish", "dibujar"], ["shaxmat", "jugar al ajedrez"], ["suzish", "nadar"], ["do'stlar bilan uchrashish", "quedar con mis amigos"]];
+const MAJOR = [["iqtisodiyot", "economía"], ["xalqaro munosabatlar", "relaciones internacionales"], ["huquq", "derecho"], ["xalqaro biznes", "negocios internacionales"], ["jurnalistika", "periodismo"], ["informatika", "informática"]];
+function meText() {
+  const m = DL().me || {}; if (!m.name) return "";
+  const fem = m.g === "f", age = +m.age || 19, curso = ["primer", "segundo", "tercer", "cuarto"][(+m.year || 2) - 1];
+  const langs = (m.langs || ["uzbeko", "ruso", "inglés"]).filter(x => x !== "español"), hob = m.hob && m.hob.length ? m.hob : ["leer", "escuchar música"];
+  const sib = +m.sib || 0, fam = 3 + sib;
+  return "¡Hola! Me llamo " + m.name + ". Tengo " + age + " años. Soy " + (fem ? "uzbeka" : "uzbeko") + ", de " + (m.city || "Taskent") + ". " +
+    (m.live && m.live !== m.city ? "Ahora vivo en " + m.live + ". " : "Vivo allí con mi familia. ") +
+    "Hablo " + joinY(langs) + ", y ahora estudio español. " +
+    "Soy " + (fem ? "estudiante" : "estudiante") + ": estudio " + (m.major || "economía") + " en la universidad y estoy en " + curso + " curso. " +
+    "En mi familia somos " + NUM_ES(fam) + ": mi padre, mi madre" + (sib ? ", " + (sib === 1 ? "mi hermano" : "mis " + NUM_ES(sib) + " hermanos") : "") + " y yo. " +
+    "En mi tiempo libre me gusta " + joinY(hob) + ". " +
+    "Mi comida favorita es el plov. Muchas gracias.";
+}
+let SP = null, REC = null;
+function recStop() { if (!REC) return; try { REC.mr && REC.mr.state !== "inactive" && REC.mr.stop(); } catch (e) {} try { REC.sr && REC.sr.stop(); } catch (e) {} try { REC.stream && REC.stream.getTracks().forEach(t => t.stop()); } catch (e) {} clearInterval(REC.tid); REC.on = false; }
+async function recStart(rerender) {
+  recStop(); const R = REC = { on: true, t0: Date.now(), chunks: [], url: "", text: "", err: "" };
+  try {
+    const st = await navigator.mediaDevices.getUserMedia({ audio: true }); R.stream = st;
+    if (REC !== R || !R.on) { st.getTracks().forEach(t => t.stop()); return; }
+    const mr = new MediaRecorder(st); R.mr = mr; mr.ondataavailable = e => e.data.size && R.chunks.push(e.data);
+    mr.onstop = () => { R.url = URL.createObjectURL(new Blob(R.chunks, { type: mr.mimeType || "audio/webm" })); if (REC === R) rerender(); }; mr.start();
+  } catch (e) { R.err = "Mikrofonga ruxsat berilmadi — baribir ovoz chiqarib gapiring, taymer ishlaydi."; }
+  if (REC !== R) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) { try { const sr = new SR(); sr.lang = "es-ES"; sr.continuous = true; sr.interimResults = true; let fin = ""; sr.onresult = e => { let tmp = ""; for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) fin += e.results[i][0].transcript + " "; else tmp += e.results[i][0].transcript; } R.text = fin + tmp; const el = $("#rtx"); if (el && REC === R) el.textContent = R.text; }; sr.onend = () => { if (REC === R && R.on) try { sr.start(); } catch (e) {} }; sr.start(); R.sr = sr; } catch (e) {} }
+  R.tid = setInterval(() => { const el = $("#rtm"); if (el && REC === R) el.textContent = clock(Math.round((Date.now() - R.t0) / 1000)); }, 500);
+  rerender();
+}
+const recBox = (lo, hi) => {
+  const on = REC && REC.on, sec = REC ? Math.round(((on ? Date.now() : (REC.t1 || Date.now())) - REC.t0) / 1000) : 0;
+  const words = REC && REC.text ? REC.text.trim().split(/\s+/).length : 0;
+  return '<div class="card" style="margin-top:12px;padding:16px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div class="row" style="gap:10px"><span class="timer' + (on ? " low" : "") + '" id="rtm">' + clock(sec) + '</span><span class="small muted">Maqsad: ' + clock(lo) + "–" + clock(hi) + "</span></div>" + (on ? '<button type="button" class="btn" data-rstop>To\'xtatish</button>' : '<button type="button" class="btn" data-rstart>' + ic("mic") + (REC ? "Qayta yozish" : "Gapirishni boshlash") + "</button>") + "</div>" +
+    (REC && REC.err ? '<div class="small" style="color:var(--wat);margin-top:8px">' + esc(REC.err) + "</div>" : "") +
+    (REC && (REC.text || on) ? '<div class="small muted" style="margin-top:10px">Tanilgan nutq' + (words ? " · " + words + " so'z" : "") + ':</div><div class="small" id="rtx" style="margin-top:4px;min-height:20px">' + esc(REC.text || "") + "</div>" : "") +
+    (REC && REC.url && !on ? '<audio controls src="' + REC.url + '" style="width:100%;margin-top:10px"></audio><div class="tiny muted" style="margin-top:6px">Yozuvni tinglab, xatolaringizni toping: fe\'l shakli, rod (el/la), talaffuz.</div>' : "") +
+    (REC && !on && sec ? '<div class="fb ' + (sec >= lo && sec <= hi + 20 ? "ok" : sec < lo ? "wa" : "wa") + '" style="margin-top:10px"><b>' + clock(sec) + "</b>" + (sec < lo ? "Qisqa bo'ldi — yana 1–2 ta band qo'shing." : sec > hi + 20 ? "Uzoq bo'ldi — imtihonda to'xtatib qo'yishlari mumkin." : "Vaqt me'yorida.") + "</div>" : "") + "</div>";
+};
+const recClick = (e, rr) => { if (e.target.closest("[data-rstart]")) { recStart(rr); return true; } if (e.target.closest("[data-rstop]")) { if (REC) REC.t1 = Date.now(); recStop(); rr(); return true; } return false; };
+function vSpeak(p) {
+  const D = DL(), m = D.me || {}, sp = PX.dele.speak, txt = meText();
+  const ck = (arr, val, name) => '<button type="button" class="chip" data-ck="' + name + '" data-v="' + esc(val) + '" aria-pressed="' + (arr || []).includes(val) + '">';
+  const form = '<div class="grid g2" style="gap:12px">' +
+    '<label class="field"><span class="small muted">Ism (lotincha)</span><input class="txt" data-me="name" value="' + esc(m.name || "") + '" placeholder="Og\'abek"></label>' +
+    '<label class="field"><span class="small muted">Yosh</span><input class="txt" data-me="age" inputmode="numeric" value="' + esc(m.age || "") + '" placeholder="19"></label>' +
+    '<label class="field"><span class="small muted">Qayerdansiz (shahar)</span><input class="txt" data-me="city" value="' + esc(m.city || "") + '" placeholder="Taskent / Samarcanda / Bujará"></label>' +
+    '<label class="field"><span class="small muted">Hozir qayerda yashaysiz</span><input class="txt" data-me="live" value="' + esc(m.live || "") + '" placeholder="Taskent"></label>' +
+    '<label class="field"><span class="small muted">Jins</span><select class="txt" data-me="g"><option value="m"' + (m.g !== "f" ? " selected" : "") + '>Erkak (uzbeko)</option><option value="f"' + (m.g === "f" ? " selected" : "") + '>Ayol (uzbeka)</option></select></label>' +
+    '<label class="field"><span class="small muted">Yo\'nalish va kurs</span><span class="row" style="gap:6px"><select class="txt" data-me="major">' + MAJOR.map(([u, e]) => '<option value="' + e + '"' + ((m.major || "economía") === e ? " selected" : "") + ">" + u + "</option>").join("") + '</select><select class="txt" data-me="year" style="width:118px;flex:none">' + [1, 2, 3, 4].map(y => '<option value="' + y + '"' + ((+m.year || 2) === y ? " selected" : "") + ">" + y + "-kurs</option>").join("") + "</select></span></label>" +
+    '<label class="field"><span class="small muted">Aka-uka, opa-singillar soni</span><select class="txt" data-me="sib">' + [0, 1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + ((+m.sib || 0) === n ? " selected" : "") + ">" + n + "</option>").join("") + "</select></label></div>" +
+    '<div class="small muted" style="margin-top:12px">Tillar</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + LANGS.map(([u, e]) => ck(m.langs || ["uzbeko", "ruso", "inglés"], e, "langs") + esc(u) + "</button>").join("") + "</div>" +
+    '<div class="small muted" style="margin-top:12px">Qiziqishlar (2–3 tasi yetarli)</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' + HOBBY.map(([u, e]) => ck(m.hob || [], e, "hob") + esc(u) + "</button>").join("") + "</div>";
+  const topics = sp.t2.map(t => { const n = D.sp[t.id] || 0; return '<button type="button" class="task" data-topic="' + t.id + '"><span class="n">' + (n ? "✓" : "·") + '</span><span class="tx"><b>' + esc(t.t) + '</b><span class="muted small">' + (n ? n + " marta mashq qilingan" : "Hali mashq qilinmagan") + '</span></span><span class="go">→</span></button>'; }).join("");
+  view.innerHTML = prepHead(p, '<p class="lead">DELE A1 og\'zaki qismi: 10 daqiqa tayyorlanish + 10 daqiqa suhbat. 3 ta tarea: o\'zingiz haqingizda (1–2 daq), mavzu bo\'yicha monolog (2–3 daq) va imtihonchi bilan suhbat (3–4 daq), unda siz ham 2 ta savol berishingiz kerak.</p>') +
+    '<div class="grid g3 stats"><div class="card hero"><div class="lab">Tayyorlik</div><div class="big" style="margin:8px 0 6px">' + prepReady(p) + '<span class="unit">%</span></div><div class="lab">' + sp.t2.filter(t => D.sp[t.id]).length + "/" + sp.t2.length + ' mavzu mashq qilingan</div></div>' +
+    '<button type="button" class="card" data-sim style="text-align:left;cursor:pointer;border:1px solid var(--br)"><div class="muted small">To\'liq simulyatsiya</div><div style="font-weight:700;font-size:18px;margin:8px 0 6px">Tasodifiy mavzu · 3 tarea</div><div class="tiny muted">Tayyorlanish taymeri, imtihonchi savollari ovozli, nutqingiz yozib olinadi.</div></button>' +
+    '<div class="card"><div class="muted small">Imtihonchi ovozi</div><div style="margin-top:12px">' + rateChips() + "</div></div></div>" + voiceNote() +
+    '<h2 class="h2">Tarea 1 · O\'zingiz haqingizda</h2><div class="card">' + form + "</div>" +
+    (txt ? '<div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Sizning taqdimotingiz</b><span class="row" style="gap:6px"><button type="button" class="btn sm gh" data-say>' + ic("play") + 'Eshitish</button><button type="button" class="btn sm" data-t1>' + ic("mic") + 'Mashq (1–2 daq)</button></span></div><p style="font-size:17px;line-height:1.65;margin:12px 0 0">' + esc(txt) + '</p><div class="tiny muted" style="margin-top:8px">Matnni yod olmang — bandlarni eslab qoling: ism → yosh → millat → yashash joyi → tillar → o\'qish → oila → qiziqishlar.</div></div>' : '<div class="empty" style="margin-top:12px">Ismingizni kiriting — taqdimot matni avtomatik tuziladi.</div>') +
+    '<h2 class="h2">Tarea 2–3 · Mavzular</h2><div class="small muted" style="margin-bottom:10px">Imtihonda bitta mavzu beriladi. Har birida: lámina (5 ta band), namuna javob, lug\'at va imtihonchi savollari.</div><div class="grid g2">' + topics + "</div>" +
+    '<h2 class="h2">Foydali iboralar</h2><div class="card"><div class="grid g2" style="gap:6px 20px">' + sp.phr.map(x => '<div class="small"><b>' + esc(x[0]) + '</b><br><span class="muted">' + esc(x[1]) + "</span></div>").join("") + "</div></div>";
+  view.onchange = e => { onDate(e, () => vSpeak(p)); const f = e.target.closest("[data-me]"); if (f) { D.me = D.me || {}; D.me[f.dataset.me] = f.value.trim(); save(); vSpeak(p); } };
+  view.onclick = e => {
+    const r = e.target.closest("[data-rate]"); if (r) { DL().rate = +r.dataset.rate; save(); return vSpeak(p); }
+    const c = e.target.closest("[data-ck]"); if (c) { D.me = D.me || {}; const k = c.dataset.ck, v = c.dataset.v; let a = (D.me[k] || (k === "langs" ? ["uzbeko", "ruso", "inglés"] : [])).slice(); a = a.includes(v) ? a.filter(x => x !== v) : a.concat(v); D.me[k] = a; save(); return vSpeak(p); }
+    if (e.target.closest("[data-say]")) return TTS.play([["A", meText()]]);
+    if (e.target.closest("[data-t1]")) { SP = { p, mode: "t1" }; REC = null; return go("gapirish"); }
+    const t = e.target.closest("[data-topic]"); if (t) { SP = { p, mode: "topic", topic: sp.t2.find(x => x.id === t.dataset.topic), tab: "lam", qi: -1 }; REC = null; return go("gapirish"); }
+    if (e.target.closest("[data-sim]")) { SP = { p, mode: "sim", topic: sp.t2[Math.floor(Math.random() * sp.t2.length)], step: 0, prepEnd: Date.now() + 600000, qi: -1 }; REC = null; return go("gapirish"); }
+  };
+}
+function vSpeakRun() {
+  const s = SP, sp = PX.dele.speak, tp = s.topic, rr = () => vSpeakRun();
+  const top = '<div class="qhead"><button type="button" class="btn gh sm" data-squit>✕</button><span class="small" style="font-weight:700">' + (s.mode === "t1" ? "Tarea 1 · Presentación personal" : s.mode === "sim" ? "Simulyatsiya · " + esc(tp.t) : esc(tp.t)) + "</span></div>";
+  const lam = '<div class="card" style="border:2px solid var(--br)"><div class="small muted">Lámina · Tarea 2</div><h3 style="margin:6px 0 10px;font-size:22px">' + esc(tp.t) + '</h3><div class="small" style="margin-bottom:8px">Hable sobre este tema durante 2–3 minutos. Elija tres o cuatro de estos aspectos:</div><ul style="margin:0;padding-left:20px;line-height:1.8">' + tp.a.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></div>";
+  const conv = () => { const qs = tp.q; const i = s.qi; return '<div class="card"><div class="small muted">Tarea 3 · Imtihonchi bilan suhbat (3–4 daq)</div>' + (i < 0 ? '<p style="margin:10px 0">Imtihonchi mavzu bo\'yicha savollar beradi (ovozli). Har biriga 2–3 gap bilan javob bering. Oxirida siz ham <b>2 ta savol</b> berasiz.</p><button type="button" class="btn" data-q0>' + ic("play") + "Suhbatni boshlash</button>" : i < qs.length ? '<div style="font-size:20px;font-weight:600;margin:12px 0">' + esc(qs[i]) + '</div><div class="row" style="gap:6px"><button type="button" class="btn sm gh" data-qre>' + ic("play") + 'Qayta</button><button type="button" class="btn sm" data-qn>' + (i === qs.length - 1 ? "Endi men so'rayman →" : "Keyingi savol →") + '</button></div><div class="tiny muted" style="margin-top:8px">' + (i + 1) + "/" + qs.length + "</div>" : '<div style="font-weight:600;margin:12px 0">Endi imtihonchiga 2 ta savol bering. Masalan:</div><ul class="small" style="margin:0;padding-left:20px;line-height:1.8">' + sp.ask.slice(0, 4).map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>") + "</div>"; };
+  let body = "";
+  if (s.mode === "t1") body = '<div class="card"><div class="small muted">Lámina · Tarea 1</div><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + sp.t1.items.map(x => '<span class="pill">' + esc(x) + "</span>").join("") + '</div><ul class="small" style="margin:12px 0 0;padding-left:18px;line-height:1.7">' + sp.t1.tips.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" + (meText() ? '<details style="margin-top:10px"><summary class="small" style="cursor:pointer;color:var(--br)">Mening matnim (yordamchi)</summary><p class="small">' + esc(meText()) + "</p></details>" : "") + "</div>" + recBox(60, 120);
+  else if (s.mode === "topic") {
+    const tabs = [["lam", "Lámina"], ["mod", "Namuna javob"], ["voc", "Lug'at"], ["t3", "Suhbat (Tarea 3)"]];
+    body = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + tabs.map(([k, n]) => '<button type="button" class="chip" data-tab="' + k + '" aria-pressed="' + (s.tab === k) + '">' + n + "</button>").join("") + "</div>" +
+      (s.tab === "lam" ? lam + recBox(120, 180) : s.tab === "mod" ? '<div class="card"><div class="row" style="justify-content:space-between;gap:10px"><b>Namuna monolog (~2 daqiqa)</b><button type="button" class="btn sm gh" data-model>' + ic("play") + 'Eshitish</button></div><p style="font-size:17px;line-height:1.7;margin:12px 0 0">' + esc(tp.m) + '</p><div class="tiny muted" style="margin-top:8px">Namunani o\'zingizga moslang: ismlar, shahar, raqamlarni o\'zgartiring. Yod olishdan ko\'ra tuzilishini o\'rganing.</div></div>' :
+      s.tab === "voc" ? '<div class="card"><div class="list">' + tp.v.map(x => '<div class="li row" style="justify-content:space-between;gap:12px;flex-wrap:wrap"><b>' + esc(x[0]) + '</b><span class="muted small">' + esc(x[1]) + "</span></div>").join("") + "</div></div>" : conv() + recBox(180, 240));
+  } else {
+    const steps = ["Tayyorlanish", "Tarea 1", "Tarea 2", "Tarea 3"];
+    const head = '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + steps.map((n, i) => '<span class="pill' + (i === s.step ? " ok" : i < s.step ? "" : " mu") + '">' + (i + 1) + ". " + n + "</span>").join("") + "</div>";
+    if (s.step === 0) { const left = Math.max(0, Math.round((s.prepEnd - Date.now()) / 1000)); body = head + '<div class="card"><div class="row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Tayyorlanish: 10 daqiqa</b><span class="timer" id="ptm">' + clock(left) + '</span></div><p class="small muted">Imtihonda bu vaqtda qog\'ozga qisqa reja (kalit so\'zlar) yozish mumkin, to\'liq matn emas.</p></div>' + lam + '<div class="acts"><span></span><button type="button" class="btn" data-snext>Tayyorman — boshlash →</button></div>'; }
+    else if (s.step === 1) body = head + '<div class="card"><b>Tarea 1 — Preséntese</b><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px">' + sp.t1.items.map(x => '<span class="pill">' + esc(x) + "</span>").join("") + "</div></div>" + recBox(60, 120) + '<div class="acts"><span></span><button type="button" class="btn" data-snext>Tarea 2 →</button></div>';
+    else if (s.step === 2) body = head + lam + recBox(120, 180) + '<div class="acts"><span></span><button type="button" class="btn" data-snext>Tarea 3 →</button></div>';
+    else body = head + conv() + recBox(180, 240) + '<div class="acts"><span></span><button type="button" class="btn" data-sdone>Yakunlash</button></div>';
+  }
+  view.innerHTML = top + voiceNote() + body;
+  clearInterval(timerId);
+  if (s.mode === "sim" && s.step === 0) timerId = setInterval(() => { const el = $("#ptm"), left = Math.max(0, Math.round((s.prepEnd - Date.now()) / 1000)); if (el) el.textContent = clock(left); if (!left) { clearInterval(timerId); toast("Tayyorlanish vaqti tugadi"); } }, 500);
+  const askQ = () => TTS.play([["E", tp.q[s.qi]]]);
+  view.onclick = e => {
+    if (recClick(e, rr)) return;
+    const tb = e.target.closest("[data-tab]"); if (tb) { recStop(); REC = null; s.tab = tb.dataset.tab; return rr(); }
+    if (e.target.closest("[data-model]")) return TTS.play([["A", tp.m]]);
+    if (e.target.closest("[data-q0]")) { s.qi = 0; rr(); if (!REC || !REC.on) recStart(rr); return askQ(); }
+    if (e.target.closest("[data-qre]")) return askQ();
+    if (e.target.closest("[data-qn]")) { s.qi++; rr(); if (s.qi < tp.q.length) askQ(); return; }
+    if (e.target.closest("[data-snext]")) { recStop(); REC = null; s.step++; if (s.step === 3) s.qi = -1; rr(); return window.scrollTo(0, 0); }
+    if (e.target.closest("[data-sdone]")) { recStop(); TTS.stop(); const D = DL(); D.sp[tp.id] = (D.sp[tp.id] || 0) + 1; save(); toast("Simulyatsiya yakunlandi"); SP = null; return go("prep-esp-on2"); }
+    if (e.target.closest("[data-squit]")) { recStop(); TTS.stop(); if (s.mode === "topic" && (REC || s.qi >= 0)) { const D = DL(); D.sp[tp.id] = (D.sp[tp.id] || 0) + 1; save(); } REC = null; SP = null; return go("prep-esp-on2"); }
   };
 }
 
@@ -440,7 +778,7 @@ function startExam(sid, k, op) {
   const n = op.n ? Math.min(op.n, pool.length) : Math.min(c.topics === "all" ? 40 : 25, Math.max(10, tp.length * 3), pool.length);
   const per = {}; tp.forEach(t => per[t] = shuffle(pool.filter(x => x.ti + 1 === t)));
   const pick = []; let r = 0; while (pick.length < n) { let added = false; for (const t of tp) { if (per[t][r]) { pick.push(per[t][r]); added = true; if (pick.length >= n) break; } } if (!added) break; r++; }
-  E = { s: sid, k, ball: op.ball || 0, target: op.target || 0, tag: op.tag || "", title: op.title || (s.short + " · " + k + " simulyatsiyasi"), i: 0, items: shuffle(pick).map(it => ({ it, ord: it.type === "mc" ? shuffle([0, 1, 2, 3]) : null, pick: null, inp: "", flag: false, conf: "sure", ms: 0 })), end: Date.now() + (op.min ? op.min * 60000 : n * 90000), mark: Date.now(), confirm: false };
+  E = { s: sid, k, back: op.back || "", ball: op.ball || 0, target: op.target || 0, tag: op.tag || "", title: op.title || (s.short + " · " + k + " simulyatsiyasi"), i: 0, items: shuffle(pick).map(it => ({ it, ord: it.type === "mc" ? shuffle([0, 1, 2, 3]) : null, pick: null, inp: "", flag: false, conf: "sure", ms: 0 })), end: Date.now() + (op.min ? op.min * 60000 : n * 90000), mark: Date.now(), confirm: false };
   go("imtihon");
 }
 const clock = s => Math.floor(s / 60) + ":" + pad(s % 60);
@@ -483,7 +821,7 @@ function submitExam() {
     return { it: x.it, ok, ans, conf: x.conf, ms: x.ms, flag: x.flag, pickTxt: x.it.type === "mc" ? (x.pick !== null ? x.it.opts[x.ord[x.pick]] : "") : x.inp }; });
   const sc = res.filter(r => r.ok).length;
   S.ex.push({ s: E.s, k: E.k, tag: E.tag, sc, n: res.length, pct: Math.round(sc / res.length * 100), at: Date.now() }); if (S.ex.length > 80) S.ex = S.ex.slice(-80); save();
-  LAST = { kind: "imtihon", title: E.title, s: E.s, k: E.k, tag: E.tag, ball: E.ball, target: E.target, items: res, at: Date.now() };
+  LAST = { kind: "imtihon", title: E.title, back: E.back, s: E.s, k: E.k, tag: E.tag, ball: E.ball, target: E.target, items: res, at: Date.now() };
   E = null; go("natija");
 }
 
@@ -501,7 +839,7 @@ function vResult() {
   const maxMs = Math.max(...R0.items.map(r => r.ms || 0), 1), avgMs = avg(R0.items.map(r => r.ms || 0));
   const weakest = topics[0];
   const list = R0.items.map((r, j) => ({ r, j })).filter(({ r }) => RF === "all" || (RF === "wrong" && !r.ok) || (RF === "flag" && r.flag));
-  view.innerHTML = '<div class="top"><div><div class="eyebrow">' + esc(R0.title) + '</div><h1 class="h1">Natija va tahlil</h1></div><div class="row"><a class="btn gh" href="#' + (R0.ball ? "yakuniy" : "bugun") + '">' + (R0.ball ? "Yakuniy bo'lim" : "Bosh sahifa") + '</a>' + (R0.items.some(r => !r.ok) ? '<button type="button" class="btn" data-redo>Xatolarni qayta ishlash</button>' : "") + "</div></div>" +
+  view.innerHTML = '<div class="top"><div><div class="eyebrow">' + esc(R0.title) + '</div><h1 class="h1">Natija va tahlil</h1></div><div class="row"><a class="btn gh" href="#' + (R0.back || (R0.ball ? "yakuniy" : "bugun")) + '">' + (R0.back ? "Nazorat sahifasi" : R0.ball ? "Yakuniy bo'lim" : "Bosh sahifa") + '</a>' + (R0.items.some(r => !r.ok) ? '<button type="button" class="btn" data-redo>Xatolarni qayta ishlash</button>' : "") + "</div></div>" +
     '<div class="grid g3"><div class="card" style="text-align:center"><svg class="ring" viewBox="0 0 150 150"><circle cx="75" cy="75" r="62" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="75" cy="75" r="62" fill="none" stroke="' + col + '" stroke-width="12" stroke-linecap="round" stroke-dasharray="' + (C * pct / 100) + " " + C + '" transform="rotate(-90 75 75)"/><text x="75" y="84" text-anchor="middle" font-size="30" font-weight="800" fill="currentColor">' + pct + '%</text></svg><div style="font-weight:700">' + sc + " / " + n + ' to\'g\'ri</div>' + (bl !== null ? '<div class="small" style="margin-top:4px"><b class="num">' + bl + " / " + R0.ball + ' ball</b> ' + (R0.target ? (bl >= R0.target ? '<span class="pill ok">maqsad bajarildi</span>' : '<span class="pill ' + (bl >= R0.target - 4 ? "wa" : "ba") + '">maqsadgacha ' + Math.round((R0.target - bl) * 10) / 10 + "</span>") : "") + "</div>" : '<div class="muted small">Sillabus shkalasi bo\'yicha: ' + grade + "</div>") + (prev ? '<div class="small" style="margin-top:6px">Oldingi urinish: ' + prev.pct + "% → " + pct + "% " + (pct >= prev.pct ? '<span class="pill ok">+' + (pct - prev.pct) + "</span>" : '<span class="pill ba">' + (pct - prev.pct) + "</span>") + "</div>" : "") + "</div>" +
     '<div class="card"><b>Mavzular bo\'yicha</b><div class="bars" style="margin-top:12px">' + topics.slice(0, 6).map(t => { const p = Math.round(t.ok / t.n * 100); return '<div class="bar"><div class="t"><span>' + esc(SM[t.s].topics[t.ti].t) + '</span><b class="num">' + t.ok + "/" + t.n + '</b></div><div class="m"><i style="width:' + p + "%;background:" + (p < 60 ? "var(--ba)" : p < 85 ? "var(--wa)" : "var(--ok)") + '"></i></div></div>'; }).join("") + "</div></div>" +
     '<div class="card"><b>Vaqt</b><div class="spark" style="margin-top:14px">' + R0.items.map(r => '<i class="' + ((r.ms || 0) > avgMs * 1.8 ? "t" : "") + '" style="height:' + Math.max(6, (r.ms || 0) / maxMs * 100) + '%"></i>').join("") + '</div><div class="muted small" style="margin-top:8px">O\'rtacha ' + Math.round(avgMs / 1000) + " soniya. To'q ustunlar — o'rtachadan ancha sekin savollar.</div></div></div>" +
